@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   legs:
+    env: { SETUPTOOLS_SCM_PRETEND_VERSION: "4.7.0" }
     name: test ${{ matrix.leg }}
     runs-on: ubuntu-24.04
     strategy:
