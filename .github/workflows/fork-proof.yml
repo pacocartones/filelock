@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { leg: red, sha: 54f02c0c777cb69aa9b95efed8f22b11e48f71f9 }
-          - { leg: green, sha: bec405dda7698e7d3b2ae323f6911b6cfaf31286 }
-          - { leg: revert, sha: c06bef8b82af143b23950773b99372a0a9cc4d12 }
+          - { leg: red, sha: 175ce07c437d4c162b6364a89292bd8a3ab40bf9 }
+          - { leg: green, sha: e31441b033324f128212edefd35e265e6d2f573f }
+          - { leg: revert, sha: fdb55881fcf94c7dce77f0a810406cff57bc34eb }
     steps:
       - uses: actions/checkout@v7.0.1
         with: { ref: "${{ matrix.sha }}", fetch-depth: 0, persist-credentials: false }
@@ -24,3 +24,62 @@ jobs:
       - run: echo "tested $(git rev-parse HEAD)"
       - run: uv venv && uv pip install --group test -e .
       - run: uv run --no-project pytest tests/filesystem/test_exchange.py -p no:randomly -v
+  i386:
+    name: 32-bit Python on a 64-bit kernel
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { ref: 175ce07c437d4c162b6364a89292bd8a3ab40bf9, path: before, persist-credentials: false }
+      - uses: actions/checkout@v7.0.1
+        with: { ref: e31441b033324f128212edefd35e265e6d2f573f, path: after, persist-credentials: false }
+      - name: Script
+        run: |
+          cat > stale.py <<'PY'
+          import platform, subprocess, sys, tempfile
+          from pathlib import Path
+          source = Path(sys.argv[1])
+          sys.path.insert(0, str(source))
+          (source / "filelock/version.py").write_text('version = __version__ = "0"\n__version_tuple__ = version_tuple = (0,)\n')
+          from filelock import SoftFileLock, Timeout
+          from filelock._filesystem import exchange_names
+          from filelock._identity import host_name
+          print("machine", platform.machine(), "maxsize", hex(sys.maxsize), flush=True)
+          tmp = Path(tempfile.mkdtemp(dir=sys.argv[2]))
+          (tmp / "a").write_text("a")
+          (tmp / "b").write_text("b")
+          try:
+              print("exchange", exchange_names(str(tmp / "a"), str(tmp / "b")), (tmp / "a").read_text(), flush=True)
+          except OSError as error:
+              print("exchange", repr(error), flush=True)
+          code = "import os; print(os.getpid())"
+          dead = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+          (tmp / "x.lock").write_text(f"{dead}\n{host_name()}\n")
+          try:
+              with SoftFileLock(tmp / "x.lock", timeout=3):
+                  print("stale lock reclaimed", flush=True)
+          except Timeout as error:
+              print("Timeout:", error, flush=True)
+          PY
+      - name: 32-bit Python in Docker
+        run: |
+          uname -m
+          docker run --rm --platform linux/386 python:3.13-slim-bookworm python -c 'import platform, sys; print(platform.machine(), hex(sys.maxsize))'
+      - name: 32-bit Python run directly
+        run: |
+          mkdir root
+          docker export "$(docker create --platform linux/386 python:3.13-slim-bookworm)" | sudo tar -x -C root
+          sudo mkdir -p root/proc root/work
+          sudo mount --bind /proc root/proc
+          sudo cp -r before after stale.py root/work/
+          for leg in before after; do
+            echo "== $leg"
+            sudo chroot root /usr/local/bin/python /work/stale.py /work/$leg/src /work
+          done
+          echo "== before, under setarch i686"
+          sudo setarch i686 chroot root /usr/local/bin/python /work/stale.py /work/before/src /work
+      - name: 64-bit control
+        run: |
+          for leg in before after; do
+            echo "== $leg"
+            python3 stale.py $leg/src "$PWD"
+          done
