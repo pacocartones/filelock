@@ -14,8 +14,8 @@ jobs:
       matrix:
         include:
           - { leg: red, sha: 175ce07c437d4c162b6364a89292bd8a3ab40bf9 }
-          - { leg: green, sha: e31441b033324f128212edefd35e265e6d2f573f }
-          - { leg: revert, sha: fdb55881fcf94c7dce77f0a810406cff57bc34eb }
+          - { leg: green, sha: 22c15e4b41d4b52c82a22a3aadad6730b32ea21c }
+          - { leg: revert, sha: 37a28744c466604d3583a158fd23529fe7b5eb18 }
     steps:
       - uses: actions/checkout@v7.0.1
         with: { ref: "${{ matrix.sha }}", fetch-depth: 0, persist-credentials: false }
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with: { ref: 175ce07c437d4c162b6364a89292bd8a3ab40bf9, path: before, persist-credentials: false }
       - uses: actions/checkout@v7.0.1
-        with: { ref: e31441b033324f128212edefd35e265e6d2f573f, path: after, persist-credentials: false }
+        with: { ref: 22c15e4b41d4b52c82a22a3aadad6730b32ea21c, path: after, persist-credentials: false }
       - name: Script
         run: |
           cat > stale.py <<'PY'
